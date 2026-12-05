@@ -1,9 +1,9 @@
-# bus-crowding-sim
+# bus-crowding-simulation
 
 前乗り・後ろ降りの都市バス車内で、乗客の協力/非協力が停車時間（dwell time）に
 どう影響するかを調べるプロトタイプシミュレーション。可視化つき。
 
-調査の経緯と先行研究は `~/research/bus-crowding-simulation/digest.html` を参照。
+**可視化デモ（GitHub Pages）: https://wakame1367.github.io/bus-crowding-simulation/**
 
 ## 使い方
 
