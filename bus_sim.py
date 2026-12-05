@@ -23,44 +23,91 @@ from collections import deque
 
 TICK_SEC = 0.5
 CELL_M = 0.4
-WIDTH, HEIGHT = 26, 3
+WIDTH, HEIGHT = 26, 5
 
-# ---- レイアウト ----
-# y=0: x=4-24 座席
-# y=1: x=1-24 通路
-# y=2: x=1,2 前ドア / x=3-6 前部立ちスペース / x=7-13 座席 /
-#      x=14,15 後ドア / x=16-18 後部立ちスペース / x=19-24 座席
+# ---- レイアウト（都バスのノンステップバスを参考にした幅5セルモデル）----
+# y=0: 運転席側（右側）/ y=2: 中央通路 / y=4: 扉側（左側・ドアがある）
+#
+# 出典（いずれもファン資料・メディアだが実車取材ベース）:
+# - 都営バス G825 系(MP38エアロスター): 中扉以降は運転席側が 1-1-2-2（前2列一人掛け）、
+#   扉側は 2-2-2-2（すべて二人掛け）  [ぶっぴぃブログ]
+# - WEB CARTOP: 中扉以降は両側4列ずつ、運転席側の前2列がシングル、最後部は中央を除き4席
+# - 都営バス資料館(B代): 優先席は前向き座席、座席定員22人程度
+#
+# x方向のゾーン:
+#   x=1-2   前ドア
+#   x=3-7   優先席エリア（運転席側3席・扉側2席）＋開放スペース
+#   x=8-13  ノンステップ開放エリア（立ちスペース）
+#   x=14-15 中（後）ドア＋車椅子スペース
+#   x=16-23 後部座席エリア: 4列（x=16,18,20,22）。x16,18は運転席側一人掛け（y0のみ座席、
+#           y1は開放床）、x20,22は運転席側二人掛け(y0,y1)。扉側は4列すべて二人掛け(y3,y4)
+#   x=24    最後部ベンチ: y0,y1,y3,y4 座席・中央 y2 は座れない（壁扱い）
 def build_layout():
-    # 前部 x=1-6 は開けた空間（都市バスの前部はロングシート/立ちスペースで数人並べる）。
-    # 中部以降 x=7-24 は両側座席+幅1セルの通路で、立ち客がいると通過にコストがかかる
     grid = {}
     for x in range(WIDTH):
         for y in range(HEIGHT):
             grid[(x, y)] = "W"
+
+    # 中央通路（x=1-24 連続）
     for x in range(1, 25):
-        grid[(x, 1)] = "A"
-    for x in range(1, 7):
-        grid[(x, 0)] = "P"   # 前部開放スペース（壁側）
-    for x in range(7, 25):
-        grid[(x, 0)] = "S"
-    grid[(1, 2)] = "D"; grid[(2, 2)] = "D"
-    for x in range(3, 7):
-        grid[(x, 2)] = "P"   # 前部開放スペース（ドア側）
-    for x in range(7, 14):
-        grid[(x, 2)] = "S"
-    grid[(14, 2)] = "D"; grid[(15, 2)] = "D"
-    for x in range(16, 19):
-        grid[(x, 2)] = "P"   # 後ドア周辺の立ちスペース
-    for x in range(19, 25):
-        grid[(x, 2)] = "S"
+        grid[(x, 2)] = "A"
+
+    # 前ドア
+    grid[(1, 4)] = "D"; grid[(2, 4)] = "D"
+
+    # 前部開放スペース x=1-13（ドア・優先席・通路以外）
+    for x in range(1, 14):
+        for y in (0, 1, 3, 4):
+            grid[(x, y)] = "P"
+
+    # 優先席（U）: 運転席側 x=4-6、扉側 x=4-5
+    for x in range(4, 7):
+        grid[(x, 0)] = "U"
+    for x in range(4, 6):
+        grid[(x, 4)] = "U"
+
+    # 中（後）ドア
+    grid[(14, 4)] = "D"; grid[(15, 4)] = "D"
+    # ドア周辺・車椅子スペース x=14-15 は開放
+    for x in (14, 15):
+        for y in (0, 1, 3):
+            grid[(x, y)] = "P"
+    grid[(14, 2)] = "A"; grid[(15, 2)] = "A"
+
+    # 後部座席エリア x=16-24
+    for x in range(16, 25):
+        for y in (0, 1, 3, 4):
+            grid[(x, y)] = "W"   # 一旦壁で埋め、座席・床を配置
+    # 座席列（ピッチ2セル）: x=16,18,20,22
+    for x in (16, 18, 20, 22):
+        # 扉側はすべて二人掛け（y3,y4 が座席）
+        grid[(x, 3)] = "S"; grid[(x, 4)] = "S"
+        if x in (16, 18):
+            # 運転席側 一人掛け: y0 だけ座席、y1 は開放床
+            grid[(x, 0)] = "S"
+            grid[(x, 1)] = "P"
+        else:
+            # 運転席側 二人掛け
+            grid[(x, 0)] = "S"; grid[(x, 1)] = "S"
+    # 座席以外の床はすべて開いている（座った人の膝の前も人は通れる。
+    # これを壁にするとシャッフル余地がなくデッドロックする）
+    for x in range(16, 25):
+        for y in (0, 1, 3, 4):
+            if grid[(x, y)] == "W":
+                grid[(x, y)] = "P"
+    # 最後部ベンチ x=24: 両側2席ずつ（中央は座れない）
+    grid[(24, 0)] = "S"; grid[(24, 1)] = "S"
+    grid[(24, 3)] = "S"; grid[(24, 4)] = "S"
+    grid[(24, 2)] = "W"
     return grid
 
 GRID = build_layout()
 SEAT_CELLS = sorted([c for c, t in GRID.items() if t == "S"])
+PRIORITY_CELLS = sorted([c for c, t in GRID.items() if t == "U"])
 POCKET_CELLS = sorted([c for c, t in GRID.items() if t == "P"])
-AISLE_CELLS = [(x, 1) for x in range(1, 25)]
-FRONT_DOOR_CELLS = [(1, 2), (2, 2)]
-REAR_DOOR_CELLS = [(14, 2), (15, 2)]
+AISLE_CELLS = [c for c, t in sorted(GRID.items()) if t == "A"]
+FRONT_DOOR_CELLS = [(1, 4), (2, 4)]
+REAR_DOOR_CELLS = [(14, 4), (15, 4)]
 
 
 def cell_type(c):
@@ -76,27 +123,34 @@ def neighbors(c):
 
 
 def bfs_path(start, goal, occupied):
-    """start→goal の最短経路の次の1歩。occupied は goal 以外通れない。
-    座席セル(S)は goal 以外では通過不可（座った人の上は通れない）。
+    """start→goal の最小コスト経路の次の1歩。occupied は goal 以外通れない。
+    空いている座席セルはコスト5で通過できる（窓側席への入れ替わり等には使うが、
+    普段はコスト1の通路・床を選ぶ）。人が座っているセルは occupied なので通れない。
     到達不能なら None。"""
     if start == goal:
         return None
-    q = deque([start])
+    import heapq
+    def cost(c):
+        return 5 if cell_type(c) in ("S", "U") else 1
+    dist = {start: 0}
     prev = {start: None}
-    while q:
-        cur = q.popleft()
+    pq = [(0, start)]
+    while pq:
+        d, cur = heapq.heappop(pq)
         if cur == goal:
             break
+        if d > dist.get(cur, 1e9):
+            continue
         for n in neighbors(cur):
             if n in prev:
                 continue
-            if n != goal:
-                if n in occupied:
-                    continue
-                if cell_type(n) == "S":
-                    continue
-            prev[n] = cur
-            q.append(n)
+            if n != goal and n in occupied:
+                continue
+            nd = d + cost(n)
+            if nd < dist.get(n, 1e9):
+                dist[n] = nd
+                prev[n] = cur
+                heapq.heappush(pq, (nd, n))
     if goal not in prev:
         return None
     cur = goal
@@ -149,10 +203,10 @@ class BusSim:
         self.stop_results = []
         self.active_queue = []
         self.stops = stops or [
-            {"board": 8,  "alight": 0},
-            {"board": 15, "alight": 2},
-            {"board": 12, "alight": 9},
-            {"board": 3,  "alight": 14},
+            {"board": 12, "alight": 0},
+            {"board": 25, "alight": 4},
+            {"board": 18, "alight": 15},
+            {"board": 5,  "alight": 22},
         ]
         self._make_demand()
 
@@ -186,40 +240,43 @@ class BusSim:
     def free_target_cells(self):
         occ = self.occupied()
         seats = [c for c in SEAT_CELLS if c not in occ]
+        prio = [c for c in PRIORITY_CELLS if c not in occ]
         pockets = [c for c in POCKET_CELLS if c not in occ]
         aisle = [c for c in AISLE_CELLS if c not in occ]
-        return seats, pockets, aisle
+        return seats, prio, pockets, aisle
 
     def choose_target(self, p):
-        """協力: 奥の座席/ポケット優先（奥から埋まる）。非協力: 入口に近い最初の空き"""
-        seats, pockets, aisle = self.free_target_cells()
+        """行き先の選択。共通: 空いていればまず普通の座席に座る。優先席は他が無いとき。
+        協力: 奥のほうを選ぶ。非協力: 入口に近いほうを選ぶ"""
+        seats, prio, pockets, aisle = self.free_target_cells()
         reserved = {q.target for q in self.passengers
                     if q is not p and q.state == "to_target" and q.target is not None}
         seats = [c for c in seats if c not in reserved]
+        prio = [c for c in prio if c not in reserved]
         pockets = [c for c in pockets if c not in reserved]
         aisle = [c for c in aisle if c not in reserved]
-        if p.coop:
-            cands = seats + pockets
-            if cands:
-                best_x = max(c[0] for c in cands)
-                deep = [c for c in cands if c[0] == best_x]
-                deep.sort(key=lambda c: 0 if cell_type(c) == "S" else 1)
-                return deep[0]
-            if aisle:
-                return max(aisle, key=lambda c: c[0])
-            return None
-        else:
-            cands = seats + pockets + aisle
-            if not cands:
-                return None
-            # 入口からの距離。ただし通路のど真ん中は避けて脇に立つので+1.5のペナルティ
+
+        def nearest(cands):
+            # 入口 (2,4) からの距離。通路のど真ん中に立つのは避けるので+1.5
             def score(c):
-                d = abs(c[0] - 2) + abs(c[1] - 1)
+                d = abs(c[0] - 2) + abs(c[1] - 4)
                 if cell_type(c) == "A":
                     d += 1.5
                 return d
-            cands.sort(key=score)
-            return cands[0]
+            return min(cands, key=score)
+
+        def deepest(cands):
+            best_x = max(c[0] for c in cands)
+            deep = [c for c in cands if c[0] == best_x]
+            deep.sort(key=lambda c: 0 if cell_type(c) in ("S", "U") else 1)
+            return deep[0]
+
+        pick = deepest if p.coop else nearest
+        # 普通席 > 優先席 > 立ちスペース の順で選ぶ
+        for cands in (seats, prio, pockets + aisle):
+            if cands:
+                return pick(cands)
+        return None
 
     # ---- 1停留所 ----
     def run_stop(self, si):
@@ -256,7 +313,7 @@ class BusSim:
                 break
             # ドアが閉められる（乗降完了）ならバスは発車する。
             # 車内でまだ移動中の乗客はマージン後にその場で立ち止まる
-            if dwell_end_tick is not None and self.tick - dwell_end_tick >= 10:
+            if dwell_end_tick is not None and self.tick - dwell_end_tick >= 25:
                 for p in self.passengers:
                     if p.state == "to_target" and p.pos is not None:
                         p.state = "standing"
@@ -309,9 +366,12 @@ class BusSim:
                 return
             occ = self.occupied()
             occ.discard(p.pos)
-            # 経路は空の車内に対して引き、途中の人とは動的に相互作用する
-            # （混雑迂回の探索は行き止まり・局所最小で詰まるため使わない）
-            nxt = bfs_path(p.pos, goal, set())
+            # 経路は静的な障害に対して引き、途中の人とは動的に相互作用する。
+            # 着席している人は動かせないので静的障害物とみなす。
+            # 立ち客・移動中の人は押し込み/すり抜けで対処するため経路には入れない
+            seated_occ = {q.pos for q in self.passengers
+                          if q.state == "seated" and q.pos is not None}
+            nxt = bfs_path(p.pos, goal, seated_occ)
             if nxt is None:
                 self.try_squeeze_forward(p, goal)
                 return
@@ -335,7 +395,7 @@ class BusSim:
     def arrive(self, p):
         if p.state == "to_target":
             if p.pos == p.target:
-                p.state = "seated" if cell_type(p.pos) == "S" else "standing"
+                p.state = "seated" if cell_type(p.pos) in ("S", "U") else "standing"
                 p.settled_tick = self.tick
         elif p.state == "alighting" and p.pos in REAR_DOOR_CELLS:
             p.state = "exited"
@@ -359,7 +419,17 @@ class BusSim:
         if blocker.state == "paying":
             return
         if blocker.state == "seated":
-            return
+            # 座っている人を通り越す必要がある（窓側席からの降車等）。
+            # 現実では座っている人が立ち上がって通してくれる:
+            # 隣の空き床があればそこに立って移り、席を空ける。
+            # 満員のバスでは座り直さないことが多いので standing のままにする簡略化
+            for n in neighbors(blocker.pos):
+                if n not in self.occupied() and n != mover.pos and cell_type(n) in ("A", "P"):
+                    self.move_to(blocker, n)
+                    blocker.state = "standing"
+                    self.yield_count += 1
+                    return
+            return  # どこにも立てない満員状態では動けない
         moving = blocker.state in ("to_target", "alighting")
         if moving and (self.tick - blocker.last_move_tick) < 4:
             # 同じ方向へ進んでいる相手にはついていく（待つ）。
@@ -460,7 +530,7 @@ class BusSim:
         straight = (blocker.pos[0] + dx, blocker.pos[1] + dy)
 
         def ok(c):
-            return (c in GRID and cell_type(c) in ("A", "P", "D")
+            return (c in GRID and cell_type(c) in ("A", "P", "D", "S", "U")
                     and c not in self.occupied() and c != mover.pos)
         if ok(straight):
             return straight

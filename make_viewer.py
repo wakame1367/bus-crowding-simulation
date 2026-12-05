@@ -62,7 +62,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div id="aggTable"></div>
   <div class="note">
     dwell = ドアが開いてから「降車完了」と「最後の乗客の支払い完了」の遅いほう。過剰時間 = 停車予定(20秒/停留所)を超えた分。
-    行程: 4停留所（乗車 8/15/12/3人、降車 0/2/9/14人）、リュック率50%、現金率10%。
+    行程: 4停留所（乗車 12/25/18/5人、降車 0/4/15/22人）、リュック率50%、現金率10%。
   </div>
 </div>
 
@@ -106,6 +106,7 @@ function drawBus(meta) {
       const [rx, ry, w, h] = cellRect(x, y);
       let col = '#333';
       if (t === 'S') col = '#d8c9a8';
+      else if (t === 'U') col = '#f0bcd0';
       else if (t === 'A') col = '#e8e8e8';
       else if (t === 'P') col = '#d4ead4';
       else if (t === 'D') col = '#bcd7f0';
@@ -115,8 +116,8 @@ function drawBus(meta) {
   }
   // ラベル
   ctx.fillStyle = '#333'; ctx.font = '11px sans-serif';
-  ctx.fillText('前ドア・運賃箱', OX + 1 * CELL - 8, OY + 3 * CELL + 14);
-  ctx.fillText('後ドア', OX + 14 * CELL, OY + 3 * CELL + 14);
+  ctx.fillText('前ドア・運賃箱', OX + 1 * CELL - 8, OY + meta.height * CELL + 14);
+  ctx.fillText('後ドア', OX + 14 * CELL, OY + meta.height * CELL + 14);
   ctx.fillText('前（進行方向 →）', OX, OY - 8);
   // 車体の枠
   ctx.strokeStyle = '#555'; ctx.lineWidth = 2;
@@ -132,15 +133,15 @@ function drawFrame(run, fi) {
   drawBus(meta);
   // 車外の乗車待ち
   ctx.fillStyle = '#333'; ctx.font = '12px sans-serif';
-  ctx.fillText('乗車待ち: ' + fr.waiting + '人', OX, OY + 3 * CELL + 34);
+  ctx.fillText('乗車待ち: ' + fr.waiting + '人', OX, OY + meta.height * CELL + 34);
   for (let i = 0; i < Math.min(fr.waiting, 12); i++) {
     ctx.beginPath();
     ctx.fillStyle = '#bbb';
-    ctx.arc(OX + 14 + i * 20, OY + 3 * CELL + 55, 7, 0, Math.PI * 2);
+    ctx.arc(OX + 14 + i * 20, OY + meta.height * CELL + 55, 7, 0, Math.PI * 2);
     ctx.fill();
   }
   if (fr.waiting > 12) {
-    ctx.fillText('…', OX + 14 + 12 * 20, OY + 3 * CELL + 60);
+    ctx.fillText('…', OX + 14 + 12 * 20, OY + meta.height * CELL + 60);
   }
   for (const p of fr.people) {
     if (!p.pos) continue;
